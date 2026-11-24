@@ -1,5 +1,65 @@
 """Pure game logic for CryptStep. Decoupled from Pygame."""
 
+from constants import GRID_HEIGHT, GRID_WIDTH
+
+# 15x15 layout with distinct chambers connected by doorways ('+')
+DEFAULT_MAP = [
+    "###############",
+    "#.....#.......#",
+    "#.....#.......#",
+    "#.....+.......#",
+    "#.....#.......#",
+    "###+#####+#####",
+    "#.......#.....#",
+    "#.......+.....#",
+    "#.......#.....#",
+    "#####+#####+###",
+    "#.....#.......#",
+    "#.....#.......#",
+    "#.....+.......#",
+    "#.....#.......#",
+    "###############",
+]
+
+
+def parse_walls(layout=DEFAULT_MAP):
+    """Extract a set of (x, y) wall coordinate tuples from the map layout."""
+    walls = set()
+    for y, row in enumerate(layout):
+        for x, ch in enumerate(row):
+            if ch == "#":
+                walls.add((x, y))
+    return walls
+
+
+def create_initial_state(layout=DEFAULT_MAP):
+    """Create and return the initial game state dictionary using pure Python data structures."""
+    walls = parse_walls(layout)
+    return {
+        "bounds": (GRID_WIDTH, GRID_HEIGHT),
+        "walls": walls,
+        "turn": 0,
+        "status": "PLAYING",
+        "player_pos": (1, 1),
+        "player_hp": 10,
+        "max_hp": 10,
+        "player_attack": 1,
+        "exit_pos": (13, 13),
+        "relics": {(11, 2), (3, 7), (2, 12)},  # 3 relics in separate chambers
+        "relics_collected": 0,
+        "total_relics": 3,
+        "enemies": [
+            {"id": 1, "type": "skeleton", "pos": (10, 3), "hp": 2, "attack": 1},
+            {"id": 2, "type": "skeleton", "pos": (12, 8), "hp": 2, "attack": 1},
+            {"id": 3, "type": "skeleton", "pos": (9, 11), "hp": 2, "attack": 1},
+        ],
+        "traps": [
+            {"pos": (3, 3), "active": False, "interval": 2},
+            {"pos": (5, 6), "active": True, "interval": 2},
+            {"pos": (11, 10), "active": False, "interval": 2},
+        ],
+    }
+
 
 def try_move(pos, direction, walls, bounds):
     """Attempt to move an entity by (dx, dy) within grid bounds and wall constraints."""
