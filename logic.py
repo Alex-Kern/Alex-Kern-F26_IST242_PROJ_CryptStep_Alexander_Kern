@@ -60,6 +60,36 @@ def create_initial_state(layout=DEFAULT_MAP):
         ],
     }
 
+def render_ascii_map(state):
+    """Return a printable 15x15 text view of the current game state."""
+    width, height = state["bounds"]
+    enemy_positions = {enemy["pos"] for enemy in state["enemies"]}
+    active_traps = {t["pos"] for t in state["traps"] if t["active"]}
+    inactive_traps = {t["pos"] for t in state["traps"] if not t["active"]}
+
+    rows = []
+    for y in range(height):
+        line = []
+        for x in range(width):
+            pos = (x, y)
+            if pos == state["player_pos"]:
+                line.append("P")
+            elif pos in state["walls"]:
+                line.append("#")
+            elif pos == state["exit_pos"]:
+                line.append("X")
+            elif pos in enemy_positions:
+                line.append("E")
+            elif pos in state["relics"]:
+                line.append("R")
+            elif pos in active_traps:
+                line.append("T")
+            elif pos in inactive_traps:
+                line.append("t")
+            else:
+                line.append(".")
+        rows.append(" ".join(line))
+    return "\n".join(rows)
 
 def try_move(pos, direction, walls, bounds):
     """Attempt to move an entity by (dx, dy) within grid bounds and wall constraints."""
