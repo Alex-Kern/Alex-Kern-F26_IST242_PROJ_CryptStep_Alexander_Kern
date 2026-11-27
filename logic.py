@@ -91,9 +91,30 @@ def render_ascii_map(state):
         rows.append(" ".join(line))
     return "\n".join(rows)
 
+VALID_DIRECTIONS = {(0, -1), (0, 1), (-1, 0), (1, 0)}
+
+
 def try_move(pos, direction, walls, bounds):
-    """Attempt to move an entity by (dx, dy) within grid bounds and wall constraints."""
-    pass
+    """Attempt to move an entity by (dx, dy) within grid bounds and wall constraints.
+
+    Returns the new (x, y) position if valid, or the original pos if blocked or invalid.
+    """
+    if direction not in VALID_DIRECTIONS:
+        return pos
+
+    x, y = pos
+    dx, dy = direction
+    new_x, new_y = x + dx, y + dy
+    width, height = bounds
+
+    if not (0 <= new_x < width and 0 <= new_y < height):
+        return pos
+
+    new_pos = (new_x, new_y)
+    if new_pos in walls:
+        return pos
+
+    return new_pos
 
 
 def resolve_combat(player_hp, damage):
