@@ -118,10 +118,21 @@ def try_move(pos, direction, walls, bounds):
 
 
 def resolve_combat(player_hp, damage):
-    """Apply damage to player health, flooring cleanly at 0."""
-    pass
+    """Apply damage to health, raising ValueError on negative damage and flooring at 0."""
+    if damage < 0:
+        raise ValueError("Damage cannot be negative.")
+    return max(0, player_hp - damage)
 
 
-def check_game_state(player_pos, exit_pos, relics_collected, total_relics, player_hp):
-    """Return current game status: 'PLAYING', 'WON', or 'LOST'."""
-    pass
+def attack_enemy_at(state, target_pos):
+    """If an enemy occupies target_pos, deal player attack damage and remove if defeated.
+
+    Returns True if an enemy was attacked (consuming the player's move), False otherwise.
+    """
+    for enemy in list(state["enemies"]):
+        if enemy["pos"] == target_pos:
+            enemy["hp"] = resolve_combat(enemy["hp"], state["player_attack"])
+            if enemy["hp"] == 0:
+                state["enemies"].remove(enemy)
+            return True
+    return False
