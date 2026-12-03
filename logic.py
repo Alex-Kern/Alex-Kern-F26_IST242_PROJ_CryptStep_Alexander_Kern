@@ -189,6 +189,49 @@ def tick_traps(state):
             state["player_hp"] = resolve_combat(state["player_hp"], 1)
 
 
+def collect_relic(state):
+    """Pick up a relic if the player is standing on one, updating collected count."""
+    pos = state["player_pos"]
+    if pos in state["relics"]:
+        state["relics"].remove(pos)
+        state["relics_collected"] += 1
+        return True
+    return False
+
+
 def check_game_state(player_pos, exit_pos, relics_collected, total_relics, player_hp):
     """Return current game status: 'PLAYING', 'WON', or 'LOST'."""
-    pass
+    if player_hp <= 0:
+        return "LOST"
+    if player_pos == exit_pos and relics_collected >= total_relics:
+        return "WON"
+    return "PLAYING"
+
+
+def step_turn(state, direction):
+    """Advance the game by one full turn: player action, enemy movement, trap ticks, and state check."""
+    if state["status"] != "PLAYING":
+        return state["status"]
+
+    current_pos = state["player_pos"]
+    target_pos = try_move(current_pos, direction, state["walls"], state["bounds"])
+    if target_pos == current_pos:
+        return state["status"]
+
+    if not attack_enemy_at(state, target_pos):
+        state["player_pos"] = target_pos
+        collect_relic(state)
+
+    state["turn"] += 1
+    move_enemies(state)
+    tick_traps(state)
+
+    state["status"] = check_game_state(
+        state["player_pos"],
+        state["exit_pos"],
+        state["relics_collected"],
+        state["total_relics"],
+        state["player_hp"],
+    )
+    return state["status"]
+
