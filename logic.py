@@ -187,3 +187,8 @@ def tick_traps(state):
 
         if trap["active"] and trap["pos"] == state["player_pos"]:
             state["player_hp"] = resolve_combat(state["player_hp"], 1)
+
+
+def check_game_state(player_pos, exit_pos, relics_collected, total_relics, player_hp):
+    """Return current game status: 'PLAYING', 'WON', or 'LOST'."""
+    pass

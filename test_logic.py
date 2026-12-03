@@ -8,7 +8,9 @@ from logic import (
     attack_enemy_at,
     check_game_state,
     create_initial_state,
+    move_enemies,
     resolve_combat,
+    tick_traps,
     try_move,
 )
 
@@ -88,6 +90,57 @@ def test_attack_enemy_at_removes_defeated_enemy():
 
     # Empty tile returns False
     assert attack_enemy_at(state, (2, 1)) is False
+
+
+def test_move_enemies_prevents_stacking():
+    """Verify turn queue stops a second enemy from stacking onto an occupied tile."""
+    state = create_initial_state()
+    state["walls"] = set()
+    state["player_pos"] = (1, 1)
+    # Enemy 1 is at (3, 1) and steps left to (2, 1); Enemy 2 is behind at (4, 1)
+    # and steps left to (3, 1) — neither occupies the same coordinate.
+    state["enemies"] = [
+        {"id": 1, "type": "skeleton", "pos": (3, 1), "hp": 2, "attack": 1},
+        {"id": 2, "type": "skeleton", "pos": (4, 1), "hp": 2, "attack": 1},
+    ]
+    move_enemies(state)
+    positions = [e["pos"] for e in state["enemies"]]
+    assert positions == [(2, 1), (3, 1)]
+    assert len(set(positions)) == 2
+
+
+def test_move_enemies_adjacent_bump_attack():
+    """Verify an enemy adjacent to the player attacks instead of overlapping player_pos."""
+    state = create_initial_state()
+    state["walls"] = set()
+    state["player_pos"] = (5, 5)
+    state["player_hp"] = 10
+    state["enemies"] = [
+        {"id": 1, "type": "skeleton", "pos": (6, 5), "hp": 2, "attack": 2},
+    ]
+    move_enemies(state)
+    assert state["player_hp"] == 8
+    assert state["enemies"][0]["pos"] == (6, 5)
+
+
+def test_tick_traps_toggles_and_damages_player():
+    """Verify traps alternate active state on interval ticks and damage player only when active."""
+    state = create_initial_state()
+    state["player_pos"] = (3, 3)
+    state["player_hp"] = 10
+    state["traps"] = [{"pos": (3, 3), "active": False, "interval": 2}]
+
+    # Turn 1 (odd): stays inactive, no damage
+    state["turn"] = 1
+    tick_traps(state)
+    assert state["traps"][0]["active"] is False
+    assert state["player_hp"] == 10
+
+    # Turn 2 (even): toggles active, deals 1 damage
+    state["turn"] = 2
+    tick_traps(state)
+    assert state["traps"][0]["active"] is True
+    assert state["player_hp"] == 9
 
 
 def test_check_game_state_missing_relics():
