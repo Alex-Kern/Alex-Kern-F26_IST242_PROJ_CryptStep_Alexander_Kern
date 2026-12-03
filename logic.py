@@ -136,3 +136,54 @@ def attack_enemy_at(state, target_pos):
                 state["enemies"].remove(enemy)
             return True
     return False
+
+
+def _manhattan_distance(pos_a, pos_b):
+    """Return grid Manhattan distance between two (x, y) tuples."""
+    return abs(pos_a[0] - pos_b[0]) + abs(pos_a[1] - pos_b[1])
+
+
+def move_enemies(state):
+    """Advance each enemy one tile toward the player in a turn queue without stacking."""
+    player_pos = state["player_pos"]
+    walls = state["walls"]
+    bounds = state["bounds"]
+
+    for enemy in state["enemies"]:
+        occupied = {other["pos"] for other in state["enemies"] if other is not enemy}
+        current_pos = enemy["pos"]
+        current_dist = _manhattan_distance(current_pos, player_pos)
+
+        best_step = current_pos
+        best_dist = current_dist
+
+        # Evaluate cardinal steps in deterministic order
+        for direction in ((0, -1), (0, 1), (-1, 0), (1, 0)):
+            candidate = try_move(current_pos, direction, walls, bounds)
+            if candidate == current_pos or candidate in occupied:
+                continue
+
+            # Bump-attack player if adjacent rather than overlapping player's tile
+            if candidate == player_pos:
+                state["player_hp"] = resolve_combat(state["player_hp"], enemy["attack"])
+                best_step = current_pos
+                break
+
+            dist = _manhattan_distance(candidate, player_pos)
+            if dist < best_dist:
+                best_dist = dist
+                best_step = candidate
+
+        enemy["pos"] = best_step
+
+
+def tick_traps(state):
+    """Toggle trap active states on their turn interval and damage player if standing on an active trap."""
+    turn = state["turn"]
+    for trap in state["traps"]:
+        interval = trap.get("interval", 2)
+        if interval > 0 and turn % interval == 0:
+            trap["active"] = not trap["active"]
+
+        if trap["active"] and trap["pos"] == state["player_pos"]:
+            state["player_hp"] = resolve_combat(state["player_hp"], 1)
