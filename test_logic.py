@@ -2,6 +2,20 @@
 
 """Pytest unit and edge-case test suite for CryptStep pure game logic."""
 
+from logic import (
+    CHAMBER_TILES,
+    attack_enemy_at,
+    check_game_state,
+    collect_relic,
+    create_initial_state,
+    move_enemies,
+    resolve_combat,
+    step_turn,
+    tick_traps,
+    try_move,
+)
+
+
 import pytest
 
 from logic import (
@@ -175,3 +189,38 @@ def test_step_turn_collects_relic_and_wins():
     status = step_turn(state, (1, 0))
     assert status == "WON"
     assert state["turn"] == 2
+
+def test_create_initial_state_difficulty_presets():
+    """Verify easy, normal, and hard presets configure distinct HP and hazard counts."""
+    easy = create_initial_state(difficulty="easy")
+    normal = create_initial_state(difficulty="normal")
+    hard = create_initial_state(difficulty="hard")
+
+    assert easy["player_hp"] > normal["player_hp"] > hard["player_hp"]
+    assert len(easy["enemies"]) < len(normal["enemies"]) < len(hard["enemies"])
+    assert len(easy["traps"]) < len(normal["traps"]) < len(hard["traps"])
+
+
+def test_create_initial_state_invalid_difficulty():
+    """Verify passing an unsupported difficulty name raises ValueError."""
+    with pytest.raises(ValueError):
+        create_initial_state(difficulty="nightmare")
+
+
+def test_create_initial_state_randomized_spawns():
+    """Verify randomized runs place items cleanly without overlaps and populate every chamber."""
+    state = create_initial_state(difficulty="normal", randomize=True, seed=42)
+    blocked = state["walls"] | {state["player_pos"], state["exit_pos"]}
+
+    enemy_positions = [e["pos"] for e in state["enemies"]]
+    trap_positions = [t["pos"] for t in state["traps"]]
+    all_spawned = list(state["relics"]) + enemy_positions + trap_positions
+
+    # Nothing spawns on walls, player, or exit, and no two spawns overlap
+    assert all(pos not in blocked for pos in all_spawned)
+    assert len(all_spawned) == len(set(all_spawned))
+
+    # Every one of the 6 chambers has at least one spawned entity/item
+    spawned_set = set(all_spawned)
+    for chamber in CHAMBER_TILES:
+        assert any(pos in spawned_set for pos in chamber)
