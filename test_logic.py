@@ -7,9 +7,11 @@ import pytest
 from logic import (
     attack_enemy_at,
     check_game_state,
+    collect_relic,
     create_initial_state,
     move_enemies,
     resolve_combat,
+    step_turn,
     tick_traps,
     try_move,
 )
@@ -79,16 +81,13 @@ def test_attack_enemy_at_removes_defeated_enemy():
     state["enemies"] = [{"id": 1, "type": "skeleton", "pos": (2, 1), "hp": 2, "attack": 1}]
     state["player_attack"] = 1
 
-    # First hit reduces HP from 2 to 1; enemy remains
     assert attack_enemy_at(state, (2, 1)) is True
     assert len(state["enemies"]) == 1
     assert state["enemies"][0]["hp"] == 1
 
-    # Second hit reduces HP to 0; enemy is defeated and removed
     assert attack_enemy_at(state, (2, 1)) is True
     assert len(state["enemies"]) == 0
 
-    # Empty tile returns False
     assert attack_enemy_at(state, (2, 1)) is False
 
 
@@ -97,8 +96,6 @@ def test_move_enemies_prevents_stacking():
     state = create_initial_state()
     state["walls"] = set()
     state["player_pos"] = (1, 1)
-    # Enemy 1 is at (3, 1) and steps left to (2, 1); Enemy 2 is behind at (4, 1)
-    # and steps left to (3, 1) — neither occupies the same coordinate.
     state["enemies"] = [
         {"id": 1, "type": "skeleton", "pos": (3, 1), "hp": 2, "attack": 1},
         {"id": 2, "type": "skeleton", "pos": (4, 1), "hp": 2, "attack": 1},
@@ -130,13 +127,11 @@ def test_tick_traps_toggles_and_damages_player():
     state["player_hp"] = 10
     state["traps"] = [{"pos": (3, 3), "active": False, "interval": 2}]
 
-    # Turn 1 (odd): stays inactive, no damage
     state["turn"] = 1
     tick_traps(state)
     assert state["traps"][0]["active"] is False
     assert state["player_hp"] == 10
 
-    # Turn 2 (even): toggles active, deals 1 damage
     state["turn"] = 2
     tick_traps(state)
     assert state["traps"][0]["active"] is True
@@ -144,8 +139,39 @@ def test_tick_traps_toggles_and_damages_player():
 
 
 def test_check_game_state_missing_relics():
-    pass
+    """Verify standing on exit stairs with 2/3 relics keeps status as PLAYING."""
+    assert check_game_state((13, 13), (13, 13), 2, 3, 10) == "PLAYING"
+
+
+def test_check_game_state_win_condition():
+    """Verify reaching exit stairs with all 3 relics and positive HP returns WON."""
+    assert check_game_state((13, 13), (13, 13), 3, 3, 1) == "WON"
 
 
 def test_check_game_state_simultaneous_death_and_exit():
-    pass
+    """Verify HP <= 0 overrides reaching the exit with all relics, returning LOST."""
+    assert check_game_state((13, 13), (13, 13), 3, 3, 0) == "LOST"
+    assert check_game_state((13, 13), (13, 13), 3, 3, -2) == "LOST"
+
+
+def test_step_turn_collects_relic_and_wins():
+    """Verify stepping onto the final relic and then the exit advances turns and wins."""
+    state = create_initial_state()
+    state["enemies"] = []
+    state["traps"] = []
+    state["relics"] = {(12, 13)}
+    state["relics_collected"] = 2
+    state["player_pos"] = (11, 13)
+    state["exit_pos"] = (13, 13)
+
+    # Step onto final relic
+    status = step_turn(state, (1, 0))
+    assert status == "PLAYING"
+    assert state["relics_collected"] == 3
+    assert len(state["relics"]) == 0
+    assert state["turn"] == 1
+
+    # Step onto exit stairs
+    status = step_turn(state, (1, 0))
+    assert status == "WON"
+    assert state["turn"] == 2
