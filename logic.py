@@ -1,5 +1,7 @@
 """Pure game logic for CryptStep. Decoupled from Pygame."""
 
+import random
+
 from constants import GRID_HEIGHT, GRID_WIDTH
 
 # 15x15 layout with distinct chambers connected by doorways ('+')
@@ -32,33 +34,103 @@ def parse_walls(layout=DEFAULT_MAP):
     return walls
 
 
-def create_initial_state(layout=DEFAULT_MAP):
+DIFFICULTY_SETTINGS = {
+    "easy": {"player_hp": 14, "enemies": 2, "traps": 2},
+    "normal": {"player_hp": 10, "enemies": 3, "traps": 3},
+    "hard": {"player_hp": 7, "enemies": 4, "traps": 4},
+}
+
+# Interior floor tiles grouped by the 6 dungeon chambers so every room gets populated
+CHAMBER_TILES = [
+    [(x, y) for x in range(1, 6) for y in range(1, 5) if (x, y) != (1, 1)],      # Top-left
+    [(x, y) for x in range(7, 14) for y in range(1, 5)],                          # Top-right
+    [(x, y) for x in range(1, 8) for y in range(6, 9)],                           # Mid-left
+    [(x, y) for x in range(9, 14) for y in range(6, 9)],                          # Mid-right
+    [(x, y) for x in range(1, 6) for y in range(10, 14)],                         # Bottom-left
+    [(x, y) for x in range(7, 14) for y in range(10, 14) if (x, y) != (13, 13)],  # Bottom-right
+]
+
+
+def create_initial_state(layout=DEFAULT_MAP, difficulty="normal", randomize=False, seed=None):
     """Create and return the initial game state dictionary using pure Python data structures."""
+    key = difficulty.lower()
+    if key not in DIFFICULTY_SETTINGS:
+        raise ValueError(f"Unknown difficulty '{difficulty}'. Choose easy, normal, or hard.")
+
+    settings = DIFFICULTY_SETTINGS[key]
     walls = parse_walls(layout)
-    return {
-        "bounds": (GRID_WIDTH, GRID_HEIGHT),
-        "walls": walls,
-        "turn": 0,
-        "status": "PLAYING",
-        "player_pos": (1, 1),
-        "player_hp": 10,
-        "max_hp": 10,
-        "player_attack": 1,
-        "exit_pos": (13, 13),
-        "relics": {(11, 2), (3, 7), (2, 12)},  # 3 relics in separate chambers
-        "relics_collected": 0,
-        "total_relics": 3,
-        "enemies": [
+    player_pos = (1, 1)
+    exit_pos = (13, 13)
+
+    if not randomize:
+        relics = {(11, 2), (3, 7), (2, 12)}
+        all_enemies = [
             {"id": 1, "type": "skeleton", "pos": (10, 3), "hp": 2, "attack": 1},
             {"id": 2, "type": "skeleton", "pos": (12, 8), "hp": 2, "attack": 1},
             {"id": 3, "type": "skeleton", "pos": (9, 11), "hp": 2, "attack": 1},
-        ],
-        "traps": [
+            {"id": 4, "type": "skeleton", "pos": (4, 11), "hp": 2, "attack": 1},
+        ]
+        all_traps = [
             {"pos": (3, 3), "active": False, "interval": 2},
             {"pos": (5, 6), "active": True, "interval": 2},
             {"pos": (11, 10), "active": False, "interval": 2},
-        ],
+            {"pos": (11, 7), "active": True, "interval": 2},
+        ]
+        enemies = all_enemies[: settings["enemies"]]
+        traps = all_traps[: settings["traps"]]
+    else:
+        rng = random.Random(seed)
+        used = {player_pos, exit_pos} | walls
+
+        # Pick 1 guaranteed item per chamber first so every room has something inside
+        chamber_picks = []
+        for chamber in CHAMBER_TILES:
+            candidates = [pos for pos in chamber if pos not in used]
+            pick = rng.choice(candidates)
+            used.add(pick)
+            chamber_picks.append(pick)
+
+        rng.shuffle(chamber_picks)
+        relics = set(chamber_picks[:3])
+        remaining_picks = chamber_picks[3:]
+
+        all_open = [
+            (x, y)
+            for y in range(1, GRID_HEIGHT - 1)
+            for x in range(1, GRID_WIDTH - 1)
+            if (x, y) not in used
+        ]
+        rng.shuffle(all_open)
+        extra_pool = remaining_picks + all_open
+
+        enemies = []
+        for idx in range(settings["enemies"]):
+            pos = extra_pool.pop(0)
+            enemies.append({"id": idx + 1, "type": "skeleton", "pos": pos, "hp": 2, "attack": 1})
+
+        traps = []
+        for idx in range(settings["traps"]):
+            pos = extra_pool.pop(0)
+            traps.append({"pos": pos, "active": idx % 2 == 1, "interval": 2})
+
+    return {
+        "bounds": (GRID_WIDTH, GRID_HEIGHT),
+        "walls": walls,
+        "difficulty": key,
+        "turn": 0,
+        "status": "PLAYING",
+        "player_pos": player_pos,
+        "player_hp": settings["player_hp"],
+        "max_hp": settings["player_hp"],
+        "player_attack": 1,
+        "exit_pos": exit_pos,
+        "relics": relics,
+        "relics_collected": 0,
+        "total_relics": 3,
+        "enemies": enemies,
+        "traps": traps,
     }
+
 
 def render_ascii_map(state):
     """Return a printable 15x15 text view of the current game state."""
