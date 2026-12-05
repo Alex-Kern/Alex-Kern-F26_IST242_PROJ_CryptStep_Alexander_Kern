@@ -9,6 +9,14 @@ A turn-based grid puzzle and dungeon crawler built in Python using Pygame-CE.
 - **Loss Condition:** Player HP drops to 0.
 - **Difficulty & Replayability:** Supports `Easy`, `Normal`, and `Hard` difficulty presets alongside randomized chamber spawns so every run distributes relics, enemies, and traps across all six rooms.
 
+## Screenshots & Test Verification
+
+### Gameplay Preview
+![CryptStep Gameplay](<Gameplay Pres2 CryptStep.png>)
+
+### Automated Pytest Suite (19/19 Passing)
+![CryptStep Pytest Results](<Pytest CryptStep Pres 2.png>)
+
 ## Architecture
 - `logic.py` — Pure Python game state, chambered map parser, movement/wall collision, bump combat, non-stacking enemy turn queue, trap ticks, and win/loss evaluation (zero Pygame imports).
 - `rendering.py` — Pygame-CE high-contrast grid rendering, HUD status bar, and win/loss overlays.
