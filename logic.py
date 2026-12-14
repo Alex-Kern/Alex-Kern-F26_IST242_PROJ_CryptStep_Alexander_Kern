@@ -1,5 +1,6 @@
 """Pure Python game state and turn-based logic for CryptStep."""
 
+from collections import deque
 import random
 
 from constants import GRID_HEIGHT, GRID_WIDTH
@@ -42,6 +43,83 @@ def parse_walls(layout=DEFAULT_MAP):
     return walls
 
 
+def is_dungeon_connected(walls, start=(1, 1), exit_pos=(19, 19), bounds=(GRID_WIDTH, GRID_HEIGHT)):
+    """Return True if all open floor tiles in the dungeon are reachable from start."""
+    width, height = bounds
+    all_open = {
+        (x, y)
+        for y in range(height)
+        for x in range(width)
+        if (x, y) not in walls
+    }
+    if start not in all_open or exit_pos not in all_open:
+        return False
+
+    visited = {start}
+    queue = deque([start])
+    while queue:
+        cx, cy = queue.popleft()
+        for dx, dy in VALID_DIRECTIONS:
+            nxt = (cx + dx, cy + dy)
+            if nxt in all_open and nxt not in visited:
+                visited.add(nxt)
+                queue.append(nxt)
+
+    return visited == all_open
+
+
+def generate_dungeon(seed=None):
+    """Generate a randomized 21x21 9-chamber wall set with 3-tile wide entryways."""
+    rng = random.Random(seed)
+    walls = set()
+
+    # Outer perimeter walls
+    for x in range(GRID_WIDTH):
+        walls.add((x, 0))
+        walls.add((x, GRID_HEIGHT - 1))
+    for y in range(GRID_HEIGHT):
+        walls.add((0, y))
+        walls.add((GRID_WIDTH - 1, y))
+
+    # Internal chamber divider walls at columns 6, 14 and rows 6, 12
+    for y in range(1, GRID_HEIGHT - 1):
+        walls.add((6, y))
+        walls.add((14, y))
+    for x in range(1, GRID_WIDTH - 1):
+        walls.add((x, 6))
+        walls.add((x, 12))
+
+    # Carve 3-tile wide entryways at randomized offsets along each chamber border
+    row_bands = [(1, 5), (7, 11), (13, 19)]
+    for band_start, band_end in row_bands:
+        for wall_x in (6, 14):
+            door_start = rng.randint(band_start, band_end - 2)
+            for dy in range(3):
+                walls.discard((wall_x, door_start + dy))
+
+    col_bands = [(1, 5), (7, 13), (15, 19)]
+    for band_start, band_end in col_bands:
+        for wall_y in (6, 12):
+            door_start = rng.randint(band_start, band_end - 2)
+            for dx in range(3):
+                walls.discard((door_start + dx, wall_y))
+
+    # Add up to 4 single-tile interior cover pillars in spacious chambers without blocking doors
+    pillar_candidates = [
+        (3, 3), (10, 3), (17, 3),
+        (3, 9), (10, 9), (17, 9),
+        (3, 16), (10, 16), (17, 16),
+    ]
+    for pos in rng.sample(pillar_candidates, k=3):
+        walls.add(pos)
+
+    if not is_dungeon_connected(walls):
+        return parse_walls(DEFAULT_MAP)
+
+    return walls
+
+
+
 DIFFICULTY_SETTINGS = {
     "easy": {"player_hp": 14, "enemies": 3, "traps": 3},
     "normal": {"player_hp": 10, "enemies": 5, "traps": 4},
@@ -69,9 +147,10 @@ def create_initial_state(layout=DEFAULT_MAP, difficulty="normal", randomize=Fals
         raise ValueError(f"Unknown difficulty '{difficulty}'. Choose easy, normal, or hard.")
 
     settings = DIFFICULTY_SETTINGS[key]
-    walls = parse_walls(layout)
+    walls = generate_dungeon(seed) if randomize else parse_walls(layout)
     player_pos = (1, 1)
     exit_pos = (19, 19)
+
 
     if not randomize:
         relics = {(17, 3), (3, 10), (10, 17)}

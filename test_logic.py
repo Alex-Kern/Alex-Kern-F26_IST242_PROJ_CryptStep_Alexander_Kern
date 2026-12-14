@@ -17,6 +17,8 @@ from logic import (
     step_turn,
     tick_traps,
     try_move,
+    generate_dungeon,
+    is_dungeon_connected
 )
 
 BOUNDS = (21, 21)
@@ -204,3 +206,27 @@ def test_create_initial_state_randomized_spawns():
     assert occupied_by_spawns.isdisjoint(state["walls"])
     for chamber in CHAMBER_TILES:
         assert any(pos in occupied_by_spawns for pos in chamber)
+
+
+def test_generate_dungeon_deterministic_and_varied():
+    """Verify same seed produces identical wall sets while different seeds vary layouts."""
+    walls_a1 = generate_dungeon(seed=101)
+    walls_a2 = generate_dungeon(seed=101)
+    walls_b = generate_dungeon(seed=202)
+    assert walls_a1 == walls_a2
+    assert walls_a1 != walls_b
+
+
+def test_generate_dungeon_connected_across_multiple_seeds():
+    """Verify BFS reachability holds across many procedural seeds with player and exit clear."""
+    for seed in range(15):
+        walls = generate_dungeon(seed=seed)
+        assert (1, 1) not in walls
+        assert (19, 19) not in walls
+        assert is_dungeon_connected(walls, start=(1, 1), exit_pos=(19, 19)) is True
+
+
+def test_is_dungeon_connected_detects_walled_off_exit():
+    """Verify connectivity check returns False if the exit is sealed behind walls."""
+    walls = parse_walls(DEFAULT_MAP) | {(18, 19), (19, 18), (18, 18)}
+    assert is_dungeon_connected(walls, start=(1, 1), exit_pos=(19, 19)) is False
