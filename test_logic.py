@@ -70,7 +70,7 @@ def test_resolve_combat_negative_damage_invalid():
 def test_attack_enemy_at_removes_defeated_enemy():
     """Verify bump-attacking an enemy reduces its HP and removes it at 0 HP."""
     state = create_initial_state()
-    state["enemies"] = [{"id": 1, "type": "skeleton", "pos": (3, 1), "hp": 2, "attack": 1}]
+    state["enemies"] = [{"id": 1, "type": "spider", "pos": (3, 1), "hp": 2, "attack": 1}]
     assert attack_enemy_at(state, (3, 1)) is True
     assert state["enemies"][0]["hp"] == 1
     assert attack_enemy_at(state, (3, 1)) is True
@@ -82,7 +82,7 @@ def test_move_enemies_chases_player_and_avoids_walls():
     """Verify enemy steps closer to player without clipping through walls."""
     state = create_initial_state()
     state["player_pos"] = (1, 1)
-    state["enemies"] = [{"id": 1, "type": "skeleton", "pos": (4, 1), "hp": 2, "attack": 1}]
+    state["enemies"] = [{"id": 1, "type": "spider", "pos": (4, 1), "hp": 2, "attack": 1}]
     move_enemies(state)
     assert state["player_hp"] == 10
     assert state["enemies"][0]["pos"] == (3, 1)
@@ -92,7 +92,7 @@ def test_move_enemies_adjacent_attacks_without_stacking():
     """Verify adjacent enemy deals damage and stays on its own tile."""
     state = create_initial_state()
     state["player_pos"] = (1, 1)
-    state["enemies"] = [{"id": 1, "type": "skeleton", "pos": (2, 1), "hp": 2, "attack": 1}]
+    state["enemies"] = [{"id": 1, "type": "spider", "pos": (2, 1), "hp": 2, "attack": 1}]
     move_enemies(state)
     assert state["player_hp"] == 9
     assert state["enemies"][0]["pos"] == (2, 1)
@@ -103,8 +103,8 @@ def test_move_enemies_prevent_enemy_stacking():
     state = create_initial_state()
     state["player_pos"] = (1, 1)
     state["enemies"] = [
-        {"id": 1, "type": "skeleton", "pos": (3, 1), "hp": 2, "attack": 1},
-        {"id": 2, "type": "skeleton", "pos": (4, 1), "hp": 2, "attack": 1},
+        {"id": 1, "type": "spider", "pos": (3, 1), "hp": 2, "attack": 1},
+        {"id": 2, "type": "spider", "pos": (4, 1), "hp": 2, "attack": 1},
     ]
     move_enemies(state)
     assert state["enemies"][0]["pos"] == (2, 1)

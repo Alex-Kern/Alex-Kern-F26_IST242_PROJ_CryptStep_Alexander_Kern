@@ -1,5 +1,6 @@
-"""Pygame-CE rendering layer for CryptStep."""
+"""Pygame-CE rendering layer for CryptStep with pixel art sprite support."""
 
+import os
 import pygame
 
 from constants import (
@@ -11,7 +12,7 @@ from constants import (
     TILE_SIZE,
 )
 
-# High-contrast color palette
+# High-contrast fallback color palette
 COLOR_BG = (24, 24, 32)
 COLOR_HUD = (16, 16, 22)
 COLOR_GRID_LINE = (38, 40, 52)
@@ -28,6 +29,52 @@ COLOR_TRAP_ACTIVE = (255, 107, 53)
 COLOR_TRAP_INACTIVE = (85, 88, 102)
 COLOR_TEXT = (240, 244, 248)
 COLOR_SUBTEXT = (170, 178, 192)
+
+SPRITE_FILES = {
+    "floor": "floor.png",
+    "wall": "wall.png",
+    "player": "player.png",
+    "enemy": "enemy.png",
+    "relic": "relic.png",
+    "exit": "exit.png",
+    "trap_active": "trap_active.png",
+    "trap_inactive": "trap_inactive.png",
+}
+
+_SPRITE_CACHE = None
+
+
+def _dim_surface(surface, factor=115):
+    """Return a darkened copy of a sprite surface for explored fog-of-war memory tiles."""
+    dimmed = surface.copy()
+    shade = pygame.Surface(dimmed.get_size(), pygame.SRCALPHA)
+    shade.fill((factor, factor, factor, 255))
+    dimmed.blit(shade, (0, 0), special_flags=pygame.BLEND_RGBA_MULT)
+    return dimmed
+
+
+def load_sprites(assets_dir="assets"):
+    """Load and scale PNG sprites from assets_dir once, caching missing files as None."""
+    global _SPRITE_CACHE
+    if _SPRITE_CACHE is not None:
+        return _SPRITE_CACHE
+
+    cache = {}
+    base_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), assets_dir)
+
+    for key, filename in SPRITE_FILES.items():
+        path = os.path.join(base_dir, filename)
+        if os.path.exists(path):
+            raw = pygame.image.load(path).convert_alpha()
+            scaled = pygame.transform.scale(raw, (TILE_SIZE, TILE_SIZE))
+            cache[key] = scaled
+            cache[f"{key}_dim"] = _dim_surface(scaled)
+        else:
+            cache[key] = None
+            cache[f"{key}_dim"] = None
+
+    _SPRITE_CACHE = cache
+    return cache
 
 
 def _tile_rect(x, y):
@@ -59,15 +106,16 @@ def draw_hud(surface, state, font, small_font):
 
 
 def draw_game(surface, state, font, small_font, banner_font):
-    """Render the complete CryptStep frame from pure game state with fog-of-war visibility."""
+    """Render the complete CryptStep frame from pure game state with pixel art & fog of war."""
     surface.fill(COLOR_BG)
     draw_hud(surface, state, font, small_font)
+    sprites = load_sprites()
 
     all_tiles = {(x, y) for y in range(GRID_HEIGHT) for x in range(GRID_WIDTH)}
     visible_tiles = state.get("visible_tiles", all_tiles)
     explored_tiles = state.get("explored_tiles", all_tiles)
 
-    # 1. Floor grid lines, walls, and unexplored fog tiles
+    # 1. Floor tiles, walls, and unexplored fog tiles
     for y in range(GRID_HEIGHT):
         for x in range(GRID_WIDTH):
             pos = (x, y)
@@ -76,54 +124,80 @@ def draw_game(surface, state, font, small_font, banner_font):
                 pygame.draw.rect(surface, COLOR_FOG_UNEXPLORED, rect)
             elif pos in visible_tiles:
                 if pos in state["walls"]:
-                    pygame.draw.rect(surface, COLOR_WALL, rect)
-                    pygame.draw.rect(surface, COLOR_WALL_BORDER, rect, 1)
+                    if sprites["wall"]:
+                        surface.blit(sprites["wall"], rect)
+                    else:
+                        pygame.draw.rect(surface, COLOR_WALL, rect)
+                        pygame.draw.rect(surface, COLOR_WALL_BORDER, rect, 1)
                 else:
-                    pygame.draw.rect(surface, COLOR_GRID_LINE, rect, 1)
+                    if sprites["floor"]:
+                        surface.blit(sprites["floor"], rect)
+                    else:
+                        pygame.draw.rect(surface, COLOR_GRID_LINE, rect, 1)
             else:
                 # Explored memory (out of current sight range)
                 if pos in state["walls"]:
-                    pygame.draw.rect(surface, COLOR_WALL_DIM, rect)
+                    if sprites["wall_dim"]:
+                        surface.blit(sprites["wall_dim"], rect)
+                    else:
+                        pygame.draw.rect(surface, COLOR_WALL_DIM, rect)
                 else:
-                    pygame.draw.rect(surface, COLOR_GRID_LINE_DIM, rect, 1)
+                    if sprites["floor_dim"]:
+                        surface.blit(sprites["floor_dim"], rect)
+                    else:
+                        pygame.draw.rect(surface, COLOR_GRID_LINE_DIM, rect, 1)
 
     # 2. Exit stairs (rendered once discovered)
     ex, ey = state["exit_pos"]
     if (ex, ey) in explored_tiles:
-        exit_rect = _tile_rect(ex, ey).inflate(-8, -8)
-        pygame.draw.rect(surface, COLOR_EXIT, exit_rect, 2)
-        for step in range(3):
-            bar_y = exit_rect.top + 6 + step * 8
-            pygame.draw.line(
-                surface,
-                COLOR_EXIT,
-                (exit_rect.left + 4, bar_y),
-                (exit_rect.right - 4, bar_y),
-                3,
-            )
+        rect = _tile_rect(ex, ey)
+        exit_sprite = sprites["exit"] if (ex, ey) in visible_tiles else sprites["exit_dim"]
+        if exit_sprite:
+            surface.blit(exit_sprite, rect)
+        else:
+            exit_rect = rect.inflate(-8, -8)
+            pygame.draw.rect(surface, COLOR_EXIT, exit_rect, 2)
+            for step in range(3):
+                bar_y = exit_rect.top + 6 + step * 8
+                pygame.draw.line(
+                    surface,
+                    COLOR_EXIT,
+                    (exit_rect.left + 4, bar_y),
+                    (exit_rect.right - 4, bar_y),
+                    3,
+                )
 
     # 3. Traps (only rendered when actively visible)
     for trap in state["traps"]:
         tx, ty = trap["pos"]
         if (tx, ty) not in visible_tiles:
             continue
-        trap_rect = _tile_rect(tx, ty).inflate(-14, -14)
-        if trap["active"]:
-            pygame.draw.line(surface, COLOR_TRAP_ACTIVE, trap_rect.topleft, trap_rect.bottomright, 3)
-            pygame.draw.line(surface, COLOR_TRAP_ACTIVE, trap_rect.topright, trap_rect.bottomleft, 3)
+        rect = _tile_rect(tx, ty)
+        trap_key = "trap_active" if trap["active"] else "trap_inactive"
+        if sprites[trap_key]:
+            surface.blit(sprites[trap_key], rect)
         else:
-            pygame.draw.rect(surface, COLOR_TRAP_INACTIVE, trap_rect, 1)
+            trap_rect = rect.inflate(-14, -14)
+            if trap["active"]:
+                pygame.draw.line(surface, COLOR_TRAP_ACTIVE, trap_rect.topleft, trap_rect.bottomright, 3)
+                pygame.draw.line(surface, COLOR_TRAP_ACTIVE, trap_rect.topright, trap_rect.bottomleft, 3)
+            else:
+                pygame.draw.rect(surface, COLOR_TRAP_INACTIVE, trap_rect, 1)
 
     # 4. Relics (rendered once discovered)
     for rx, ry in state["relics"]:
         if (rx, ry) not in explored_tiles:
             continue
         rect = _tile_rect(rx, ry)
-        cx, cy = rect.center
-        offset = TILE_SIZE // 3
-        points = [(cx, cy - offset), (cx + offset, cy), (cx, cy + offset), (cx - offset, cy)]
-        pygame.draw.polygon(surface, COLOR_RELIC, points)
-        pygame.draw.polygon(surface, COLOR_TEXT, points, 1)
+        relic_sprite = sprites["relic"] if (rx, ry) in visible_tiles else sprites["relic_dim"]
+        if relic_sprite:
+            surface.blit(relic_sprite, rect)
+        else:
+            cx, cy = rect.center
+            offset = TILE_SIZE // 3
+            points = [(cx, cy - offset), (cx + offset, cy), (cx, cy + offset), (cx - offset, cy)]
+            pygame.draw.polygon(surface, COLOR_RELIC, points)
+            pygame.draw.polygon(surface, COLOR_TEXT, points, 1)
 
     # 5. Enemies (only rendered when actively visible)
     for enemy in state["enemies"]:
@@ -131,16 +205,23 @@ def draw_game(surface, state, font, small_font, banner_font):
         if (ex_pos, ey_pos) not in visible_tiles:
             continue
         rect = _tile_rect(ex_pos, ey_pos)
-        cx, cy = rect.center
-        offset = TILE_SIZE // 3
-        points = [(cx, cy - offset), (cx + offset, cy + offset), (cx - offset, cy + offset)]
-        pygame.draw.polygon(surface, COLOR_ENEMY, points)
+        if sprites["enemy"]:
+            surface.blit(sprites["enemy"], rect)
+        else:
+            cx, cy = rect.center
+            offset = TILE_SIZE // 3
+            points = [(cx, cy - offset), (cx + offset, cy + offset), (cx - offset, cy + offset)]
+            pygame.draw.polygon(surface, COLOR_ENEMY, points)
 
-    # 6. Player (cyan circle)
+    # 6. Player
     px, py = state["player_pos"]
-    player_center = _tile_rect(px, py).center
-    pygame.draw.circle(surface, COLOR_PLAYER, player_center, TILE_SIZE // 3)
-    pygame.draw.circle(surface, COLOR_TEXT, player_center, TILE_SIZE // 3, 2)
+    player_rect = _tile_rect(px, py)
+    if sprites["player"]:
+        surface.blit(sprites["player"], player_rect)
+    else:
+        player_center = player_rect.center
+        pygame.draw.circle(surface, COLOR_PLAYER, player_center, TILE_SIZE // 3)
+        pygame.draw.circle(surface, COLOR_TEXT, player_center, TILE_SIZE // 3, 2)
 
     # 7. Win / Loss Overlay
     if state["status"] in ("WON", "LOST"):
