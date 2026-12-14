@@ -68,6 +68,39 @@ def is_dungeon_connected(walls, start=(1, 1), exit_pos=(19, 19), bounds=(GRID_WI
     return visited == all_open
 
 
+def compute_visible_tiles(state):
+    """Return a set of (x, y) coordinates currently visible to the player.
+
+    Visibility includes a close-range radius around the player plus the full interior
+    and enclosing walls of whichever chamber(s) the player is currently inside or adjacent to.
+    """
+    px, py = state["player_pos"]
+    width, height = state["bounds"]
+    visible = set()
+
+    # 1. Immediate proximity vision (5x5 area centered on player)
+    for dy in range(-2, 3):
+        for dx in range(-2, 3):
+            nx, ny = px + dx, py + dy
+            if 0 <= nx < width and 0 <= ny < height:
+                visible.add((nx, ny))
+
+    # 2. Full room reveal if the player is inside (or on the threshold of) a chamber
+    for chamber in CHAMBER_TILES:
+        chamber_set = set(chamber)
+        if (px, py) in chamber_set or any(
+            abs(px - cx) + abs(py - cy) == 1 for (cx, cy) in chamber_set
+        ):
+            for cx, cy in chamber_set:
+                for dy in (-1, 0, 1):
+                    for dx in (-1, 0, 1):
+                        nx, ny = cx + dx, cy + dy
+                        if 0 <= nx < width and 0 <= ny < height:
+                            visible.add((nx, ny))
+
+    return visible
+
+
 def generate_dungeon(seed=None):
     """Generate a randomized 21x21 9-chamber wall set with 3-tile wide entryways."""
     rng = random.Random(seed)
@@ -151,7 +184,6 @@ def create_initial_state(layout=DEFAULT_MAP, difficulty="normal", randomize=Fals
     player_pos = (1, 1)
     exit_pos = (19, 19)
 
-
     if not randomize:
         relics = {(17, 3), (3, 10), (10, 17)}
         all_enemies = [
@@ -208,7 +240,7 @@ def create_initial_state(layout=DEFAULT_MAP, difficulty="normal", randomize=Fals
             pos = extra_pool.pop(0)
             traps.append({"pos": pos, "active": idx % 2 == 1, "interval": 2})
 
-    return {
+    state = {
         "bounds": (GRID_WIDTH, GRID_HEIGHT),
         "walls": walls,
         "difficulty": key,
@@ -225,6 +257,10 @@ def create_initial_state(layout=DEFAULT_MAP, difficulty="normal", randomize=Fals
         "enemies": enemies,
         "traps": traps,
     }
+    initial_visible = compute_visible_tiles(state)
+    state["visible_tiles"] = initial_visible
+    state["explored_tiles"] = set(initial_visible)
+    return state
 
 
 def try_move(pos, direction, walls, bounds):
@@ -358,6 +394,10 @@ def step_turn(state, direction):
     state["turn"] += 1
     move_enemies(state)
     tick_traps(state)
+
+    visible = compute_visible_tiles(state)
+    state["visible_tiles"] = visible
+    state["explored_tiles"].update(visible)
 
     state["status"] = check_game_state(
         state["player_pos"],

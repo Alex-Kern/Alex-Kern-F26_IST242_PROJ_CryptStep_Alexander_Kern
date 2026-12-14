@@ -18,7 +18,8 @@ from logic import (
     tick_traps,
     try_move,
     generate_dungeon,
-    is_dungeon_connected
+    is_dungeon_connected,
+    compute_visible_tiles
 )
 
 BOUNDS = (21, 21)
@@ -230,3 +231,36 @@ def test_is_dungeon_connected_detects_walled_off_exit():
     """Verify connectivity check returns False if the exit is sealed behind walls."""
     walls = parse_walls(DEFAULT_MAP) | {(18, 19), (19, 18), (18, 18)}
     assert is_dungeon_connected(walls, start=(1, 1), exit_pos=(19, 19)) is False
+
+
+def test_fog_of_war_hides_distant_rooms_initially():
+    """Verify distant chambers like the exit room are neither visible nor explored at start."""
+    state = create_initial_state()
+    assert (1, 1) in state["visible_tiles"]
+    assert (3, 3) in state["visible_tiles"]
+    assert (19, 19) not in state["visible_tiles"]
+    assert (19, 19) not in state["explored_tiles"]
+
+
+def test_fog_of_war_retains_explored_history_after_leaving_room():
+    """Verify leaving the starting room removes it from visible_tiles while keeping it explored."""
+    state = create_initial_state()
+    state["enemies"] = []
+    state["traps"] = []
+    # Step down to y=2 to align with the doorway at (6, 2), then walk east into top-center chamber
+    step_turn(state, (0, 1))
+    for _ in range(9):
+        step_turn(state, (1, 0))
+
+    assert state["player_pos"] == (10, 2)
+    assert (1, 1) not in state["visible_tiles"]
+    assert (1, 1) in state["explored_tiles"]
+    assert (10, 3) in state["visible_tiles"]
+
+
+def test_compute_visible_tiles_clamps_to_grid_bounds():
+    """Verify visibility radius at corner (1, 1) never includes negative coordinates."""
+    state = create_initial_state()
+    visible = compute_visible_tiles(state)
+    assert all(0 <= x < 21 and 0 <= y < 21 for (x, y) in visible)
+

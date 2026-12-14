@@ -1,7 +1,5 @@
 """Pygame-CE rendering layer for CryptStep."""
 
-"""Pygame-CE rendering layer for CryptStep."""
-
 import pygame
 
 from constants import (
@@ -17,8 +15,11 @@ from constants import (
 COLOR_BG = (24, 24, 32)
 COLOR_HUD = (16, 16, 22)
 COLOR_GRID_LINE = (38, 40, 52)
+COLOR_GRID_LINE_DIM = (26, 28, 36)
 COLOR_WALL = (92, 99, 112)
 COLOR_WALL_BORDER = (130, 138, 152)
+COLOR_WALL_DIM = (46, 50, 58)
+COLOR_FOG_UNEXPLORED = (12, 12, 18)
 COLOR_PLAYER = (76, 201, 240)
 COLOR_ENEMY = (247, 37, 133)
 COLOR_RELIC = (255, 209, 102)
@@ -58,37 +59,54 @@ def draw_hud(surface, state, font, small_font):
 
 
 def draw_game(surface, state, font, small_font, banner_font):
-    """Render the complete CryptStep frame from pure game state."""
+    """Render the complete CryptStep frame from pure game state with fog-of-war visibility."""
     surface.fill(COLOR_BG)
     draw_hud(surface, state, font, small_font)
 
-    # 1. Floor grid lines and walls
+    all_tiles = {(x, y) for y in range(GRID_HEIGHT) for x in range(GRID_WIDTH)}
+    visible_tiles = state.get("visible_tiles", all_tiles)
+    explored_tiles = state.get("explored_tiles", all_tiles)
+
+    # 1. Floor grid lines, walls, and unexplored fog tiles
     for y in range(GRID_HEIGHT):
         for x in range(GRID_WIDTH):
+            pos = (x, y)
             rect = _tile_rect(x, y)
-            if (x, y) in state["walls"]:
-                pygame.draw.rect(surface, COLOR_WALL, rect)
-                pygame.draw.rect(surface, COLOR_WALL_BORDER, rect, 1)
+            if pos not in explored_tiles:
+                pygame.draw.rect(surface, COLOR_FOG_UNEXPLORED, rect)
+            elif pos in visible_tiles:
+                if pos in state["walls"]:
+                    pygame.draw.rect(surface, COLOR_WALL, rect)
+                    pygame.draw.rect(surface, COLOR_WALL_BORDER, rect, 1)
+                else:
+                    pygame.draw.rect(surface, COLOR_GRID_LINE, rect, 1)
             else:
-                pygame.draw.rect(surface, COLOR_GRID_LINE, rect, 1)
+                # Explored memory (out of current sight range)
+                if pos in state["walls"]:
+                    pygame.draw.rect(surface, COLOR_WALL_DIM, rect)
+                else:
+                    pygame.draw.rect(surface, COLOR_GRID_LINE_DIM, rect, 1)
 
-    # 2. Exit stairs (stepped green bars)
+    # 2. Exit stairs (rendered once discovered)
     ex, ey = state["exit_pos"]
-    exit_rect = _tile_rect(ex, ey).inflate(-8, -8)
-    pygame.draw.rect(surface, COLOR_EXIT, exit_rect, 2)
-    for step in range(3):
-        bar_y = exit_rect.top + 6 + step * 8
-        pygame.draw.line(
-            surface,
-            COLOR_EXIT,
-            (exit_rect.left + 4, bar_y),
-            (exit_rect.right - 4, bar_y),
-            3,
-        )
+    if (ex, ey) in explored_tiles:
+        exit_rect = _tile_rect(ex, ey).inflate(-8, -8)
+        pygame.draw.rect(surface, COLOR_EXIT, exit_rect, 2)
+        for step in range(3):
+            bar_y = exit_rect.top + 6 + step * 8
+            pygame.draw.line(
+                surface,
+                COLOR_EXIT,
+                (exit_rect.left + 4, bar_y),
+                (exit_rect.right - 4, bar_y),
+                3,
+            )
 
-    # 3. Traps (bright orange X when active, dim outline when inactive)
+    # 3. Traps (only rendered when actively visible)
     for trap in state["traps"]:
         tx, ty = trap["pos"]
+        if (tx, ty) not in visible_tiles:
+            continue
         trap_rect = _tile_rect(tx, ty).inflate(-14, -14)
         if trap["active"]:
             pygame.draw.line(surface, COLOR_TRAP_ACTIVE, trap_rect.topleft, trap_rect.bottomright, 3)
@@ -96,8 +114,10 @@ def draw_game(surface, state, font, small_font, banner_font):
         else:
             pygame.draw.rect(surface, COLOR_TRAP_INACTIVE, trap_rect, 1)
 
-    # 4. Relics (gold diamonds)
+    # 4. Relics (rendered once discovered)
     for rx, ry in state["relics"]:
+        if (rx, ry) not in explored_tiles:
+            continue
         rect = _tile_rect(rx, ry)
         cx, cy = rect.center
         offset = TILE_SIZE // 3
@@ -105,9 +125,11 @@ def draw_game(surface, state, font, small_font, banner_font):
         pygame.draw.polygon(surface, COLOR_RELIC, points)
         pygame.draw.polygon(surface, COLOR_TEXT, points, 1)
 
-    # 5. Enemies (crimson triangles)
+    # 5. Enemies (only rendered when actively visible)
     for enemy in state["enemies"]:
         ex_pos, ey_pos = enemy["pos"]
+        if (ex_pos, ey_pos) not in visible_tiles:
+            continue
         rect = _tile_rect(ex_pos, ey_pos)
         cx, cy = rect.center
         offset = TILE_SIZE // 3
