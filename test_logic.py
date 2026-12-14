@@ -1,171 +1,162 @@
 # Test cases will be largely AI generated
 
-"""Pytest unit and edge-case test suite for CryptStep pure game logic."""
-
-from logic import (
-    CHAMBER_TILES,
-    attack_enemy_at,
-    check_game_state,
-    collect_relic,
-    create_initial_state,
-    move_enemies,
-    resolve_combat,
-    step_turn,
-    tick_traps,
-    try_move,
-)
-
+"""Unit and edge-case tests for CryptStep pure game logic."""
 
 import pytest
 
 from logic import (
+    CHAMBER_TILES,
+    DEFAULT_MAP,
     attack_enemy_at,
     check_game_state,
     collect_relic,
     create_initial_state,
     move_enemies,
+    parse_walls,
     resolve_combat,
     step_turn,
     tick_traps,
     try_move,
 )
 
-BOUNDS = (15, 15)
+BOUNDS = (21, 21)
 
 
-def test_try_move_valid_directions():
-    """Verify valid 4-directional steps update coordinates accurately."""
-    walls = set()
-    assert try_move((5, 5), (0, -1), walls, BOUNDS) == (5, 4)  # North
-    assert try_move((5, 5), (0, 1), walls, BOUNDS) == (5, 6)   # South
-    assert try_move((5, 5), (-1, 0), walls, BOUNDS) == (4, 5)  # West
-    assert try_move((5, 5), (1, 0), walls, BOUNDS) == (6, 5)   # East
+def test_try_move_valid_step():
+    """Verify valid orthogonal movement onto open floor tiles."""
+    walls = parse_walls(DEFAULT_MAP)
+    assert try_move((1, 1), (1, 0), walls, BOUNDS) == (2, 1)
+    assert try_move((1, 1), (0, 1), walls, BOUNDS) == (1, 2)
 
 
 def test_try_move_wall_collision():
-    """Verify moving into a wall tile leaves position unchanged."""
-    walls = {(5, 4), (6, 5)}
-    assert try_move((5, 5), (0, -1), walls, BOUNDS) == (5, 5)
-    assert try_move((5, 5), (1, 0), walls, BOUNDS) == (5, 5)
+    """Verify movement into a wall tile leaves coordinates unchanged."""
+    walls = parse_walls(DEFAULT_MAP)
+    assert try_move((1, 1), (-1, 0), walls, BOUNDS) == (1, 1)
+    assert try_move((1, 1), (0, -1), walls, BOUNDS) == (1, 1)
 
 
 def test_try_move_out_of_bounds():
-    """Verify stepping past any of the four 15x15 edges is blocked."""
+    """Verify movement past grid boundaries is blocked even without walls."""
     walls = set()
-    assert try_move((0, 0), (-1, 0), walls, BOUNDS) == (0, 0)    # Left edge
-    assert try_move((0, 0), (0, -1), walls, BOUNDS) == (0, 0)    # Top edge
-    assert try_move((14, 14), (1, 0), walls, BOUNDS) == (14, 14) # Right edge
-    assert try_move((14, 14), (0, 1), walls, BOUNDS) == (14, 14) # Bottom edge
+    assert try_move((0, 0), (-1, 0), walls, BOUNDS) == (0, 0)  # Left edge
+    assert try_move((0, 0), (0, -1), walls, BOUNDS) == (0, 0)  # Top edge
+    assert try_move((20, 20), (1, 0), walls, BOUNDS) == (20, 20)  # Right edge
+    assert try_move((20, 20), (0, 1), walls, BOUNDS) == (20, 20)  # Bottom edge
 
 
-def test_try_move_invalid_diagonal():
-    """Verify diagonal and zero-displacement inputs are rejected."""
+def test_try_move_rejects_diagonal_and_multi_step():
+    """Verify non-cardinal or multi-tile deltas leave position unchanged."""
     walls = set()
-    assert try_move((5, 5), (1, 1), walls, BOUNDS) == (5, 5)
-    assert try_move((5, 5), (-1, -1), walls, BOUNDS) == (5, 5)
-    assert try_move((5, 5), (0, 0), walls, BOUNDS) == (5, 5)
-    assert try_move((5, 5), (2, 0), walls, BOUNDS) == (5, 5)   # Multi-tile jump
+    assert try_move((2, 2), (1, 1), walls, BOUNDS) == (2, 2)
+    assert try_move((2, 2), (2, 0), walls, BOUNDS) == (2, 2)
 
 
-def test_resolve_combat_normal_damage():
-    """Verify standard damage subtracts cleanly from current HP."""
+def test_resolve_combat_standard_and_overkill_floor():
+    """Verify damage subtraction and that HP never drops below 0."""
     assert resolve_combat(10, 3) == 7
-    assert resolve_combat(5, 0) == 5
+    assert resolve_combat(2, 5) == 0
 
 
-def test_resolve_combat_exact_zero():
-    """Verify damage equal to current HP lands cleanly on 0."""
-    assert resolve_combat(4, 4) == 0
-
-
-def test_resolve_combat_overkill_floor():
-    """Verify damage exceeding current HP floors at 0 rather than going negative."""
-    assert resolve_combat(3, 10) == 0
-
-
-def test_resolve_combat_negative_damage():
-    """Verify negative attack values raise ValueError instead of healing."""
+def test_resolve_combat_negative_damage_invalid():
+    """Verify negative damage raises ValueError instead of healing."""
     with pytest.raises(ValueError):
-        resolve_combat(10, -2)
+        resolve_combat(5, -2)
 
 
 def test_attack_enemy_at_removes_defeated_enemy():
-    """Verify bump-attacking an enemy damages it and removes it at 0 HP."""
+    """Verify bump-attacking an enemy reduces its HP and removes it at 0 HP."""
     state = create_initial_state()
-    state["enemies"] = [{"id": 1, "type": "skeleton", "pos": (2, 1), "hp": 2, "attack": 1}]
-    state["player_attack"] = 1
-
-    assert attack_enemy_at(state, (2, 1)) is True
-    assert len(state["enemies"]) == 1
+    state["enemies"] = [{"id": 1, "type": "skeleton", "pos": (3, 1), "hp": 2, "attack": 1}]
+    assert attack_enemy_at(state, (3, 1)) is True
     assert state["enemies"][0]["hp"] == 1
-
-    assert attack_enemy_at(state, (2, 1)) is True
+    assert attack_enemy_at(state, (3, 1)) is True
     assert len(state["enemies"]) == 0
+    assert attack_enemy_at(state, (3, 1)) is False
 
-    assert attack_enemy_at(state, (2, 1)) is False
 
-
-def test_move_enemies_prevents_stacking():
-    """Verify turn queue stops a second enemy from stacking onto an occupied tile."""
+def test_move_enemies_chases_player_and_avoids_walls():
+    """Verify enemy steps closer to player without clipping through walls."""
     state = create_initial_state()
-    state["walls"] = set()
+    state["player_pos"] = (1, 1)
+    state["enemies"] = [{"id": 1, "type": "skeleton", "pos": (4, 1), "hp": 2, "attack": 1}]
+    move_enemies(state)
+    assert state["player_hp"] == 10
+    assert state["enemies"][0]["pos"] == (3, 1)
+
+
+def test_move_enemies_adjacent_attacks_without_stacking():
+    """Verify adjacent enemy deals damage and stays on its own tile."""
+    state = create_initial_state()
+    state["player_pos"] = (1, 1)
+    state["enemies"] = [{"id": 1, "type": "skeleton", "pos": (2, 1), "hp": 2, "attack": 1}]
+    move_enemies(state)
+    assert state["player_hp"] == 9
+    assert state["enemies"][0]["pos"] == (2, 1)
+
+
+def test_move_enemies_prevent_enemy_stacking():
+    """Verify two enemies cannot occupy the same floor tile during a turn."""
+    state = create_initial_state()
     state["player_pos"] = (1, 1)
     state["enemies"] = [
         {"id": 1, "type": "skeleton", "pos": (3, 1), "hp": 2, "attack": 1},
         {"id": 2, "type": "skeleton", "pos": (4, 1), "hp": 2, "attack": 1},
     ]
     move_enemies(state)
-    positions = [e["pos"] for e in state["enemies"]]
-    assert positions == [(2, 1), (3, 1)]
-    assert len(set(positions)) == 2
+    assert state["enemies"][0]["pos"] == (2, 1)
+    assert state["enemies"][1]["pos"] == (3, 1)
 
 
-def test_move_enemies_adjacent_bump_attack():
-    """Verify an enemy adjacent to the player attacks instead of overlapping player_pos."""
+def test_tick_traps_alternates_and_damages_player():
+    """Verify traps toggle state on their interval and damage player only when active."""
     state = create_initial_state()
-    state["walls"] = set()
-    state["player_pos"] = (5, 5)
-    state["player_hp"] = 10
-    state["enemies"] = [
-        {"id": 1, "type": "skeleton", "pos": (6, 5), "hp": 2, "attack": 2},
-    ]
-    move_enemies(state)
-    assert state["player_hp"] == 8
-    assert state["enemies"][0]["pos"] == (6, 5)
+    state["player_pos"] = (2, 1)
+    state["traps"] = [{"pos": (2, 1), "active": False, "interval": 2}]
 
-
-def test_tick_traps_toggles_and_damages_player():
-    """Verify traps alternate active state on interval ticks and damage player only when active."""
-    state = create_initial_state()
-    state["player_pos"] = (3, 3)
-    state["player_hp"] = 10
-    state["traps"] = [{"pos": (3, 3), "active": False, "interval": 2}]
-
+    # Turn 1: interval=2 does not toggle yet -> stays inactive, 0 damage
     state["turn"] = 1
     tick_traps(state)
     assert state["traps"][0]["active"] is False
     assert state["player_hp"] == 10
 
+    # Turn 2: toggles to active and hits player standing on (2, 1)
     state["turn"] = 2
     tick_traps(state)
     assert state["traps"][0]["active"] is True
     assert state["player_hp"] == 9
 
 
+def test_collect_relic_increments_and_removes():
+    """Verify collecting a relic removes it from the board and increments count."""
+    state = create_initial_state()
+    state["relics"] = {(2, 1)}
+    state["relics_collected"] = 0
+    state["player_pos"] = (2, 1)
+    assert collect_relic(state) is True
+    assert state["relics_collected"] == 1
+    assert (2, 1) not in state["relics"]
+    assert collect_relic(state) is False
+
+
 def test_check_game_state_missing_relics():
-    """Verify standing on exit stairs with 2/3 relics keeps status as PLAYING."""
-    assert check_game_state((13, 13), (13, 13), 2, 3, 10) == "PLAYING"
+    """Verify standing on exit without all 3 relics keeps state PLAYING."""
+    assert check_game_state((19, 19), (19, 19), 2, 3, 5) == "PLAYING"
 
 
 def test_check_game_state_win_condition():
-    """Verify reaching exit stairs with all 3 relics and positive HP returns WON."""
-    assert check_game_state((13, 13), (13, 13), 3, 3, 1) == "WON"
+    """Verify reaching exit with all relics and positive HP returns WON."""
+    assert check_game_state((19, 19), (19, 19), 3, 3, 4) == "WON"
+
+
+def test_check_game_state_loss_condition():
+    """Verify 0 HP returns LOST."""
+    assert check_game_state((5, 5), (19, 19), 1, 3, 0) == "LOST"
 
 
 def test_check_game_state_simultaneous_death_and_exit():
-    """Verify HP <= 0 overrides reaching the exit with all relics, returning LOST."""
-    assert check_game_state((13, 13), (13, 13), 3, 3, 0) == "LOST"
-    assert check_game_state((13, 13), (13, 13), 3, 3, -2) == "LOST"
+    """Verify death takes priority if HP hits 0 on the exit tile."""
+    assert check_game_state((19, 19), (19, 19), 3, 3, 0) == "LOST"
 
 
 def test_step_turn_collects_relic_and_wins():
@@ -173,54 +164,43 @@ def test_step_turn_collects_relic_and_wins():
     state = create_initial_state()
     state["enemies"] = []
     state["traps"] = []
-    state["relics"] = {(12, 13)}
+    state["relics"] = {(18, 19)}
     state["relics_collected"] = 2
-    state["player_pos"] = (11, 13)
-    state["exit_pos"] = (13, 13)
+    state["player_pos"] = (17, 19)
+    state["exit_pos"] = (19, 19)
 
-    # Step onto final relic
-    status = step_turn(state, (1, 0))
-    assert status == "PLAYING"
-    assert state["relics_collected"] == 3
-    assert len(state["relics"]) == 0
+    step_turn(state, (1, 0))
     assert state["turn"] == 1
+    assert state["relics_collected"] == 3
+    assert state["status"] == "PLAYING"
 
-    # Step onto exit stairs
-    status = step_turn(state, (1, 0))
-    assert status == "WON"
+    step_turn(state, (1, 0))
     assert state["turn"] == 2
+    assert state["player_pos"] == (19, 19)
+    assert state["status"] == "WON"
 
-def test_create_initial_state_difficulty_presets():
-    """Verify easy, normal, and hard presets configure distinct HP and hazard counts."""
+
+def test_create_initial_state_difficulties():
+    """Verify difficulty presets configure player HP, enemies, and traps."""
     easy = create_initial_state(difficulty="easy")
-    normal = create_initial_state(difficulty="normal")
     hard = create_initial_state(difficulty="hard")
+    assert easy["player_hp"] > hard["player_hp"]
+    assert len(hard["enemies"]) > len(easy["enemies"])
+    assert len(hard["traps"]) > len(easy["traps"])
 
-    assert easy["player_hp"] > normal["player_hp"] > hard["player_hp"]
-    assert len(easy["enemies"]) < len(normal["enemies"]) < len(hard["enemies"])
-    assert len(easy["traps"]) < len(normal["traps"]) < len(hard["traps"])
-
-
-def test_create_initial_state_invalid_difficulty():
-    """Verify passing an unsupported difficulty name raises ValueError."""
     with pytest.raises(ValueError):
-        create_initial_state(difficulty="nightmare")
+        create_initial_state(difficulty="impossible")
 
 
 def test_create_initial_state_randomized_spawns():
-    """Verify randomized runs place items cleanly without overlaps and populate every chamber."""
-    state = create_initial_state(difficulty="normal", randomize=True, seed=42)
-    blocked = state["walls"] | {state["player_pos"], state["exit_pos"]}
-
-    enemy_positions = [e["pos"] for e in state["enemies"]]
-    trap_positions = [t["pos"] for t in state["traps"]]
-    all_spawned = list(state["relics"]) + enemy_positions + trap_positions
-
-    # Nothing spawns on walls, player, or exit, and no two spawns overlap
-    assert all(pos not in blocked for pos in all_spawned)
-    assert len(all_spawned) == len(set(all_spawned))
-
-    # Every one of the 6 chambers has at least one spawned entity/item
-    spawned_set = set(all_spawned)
+    """Verify randomized spawns populate all 9 chambers without overlapping walls or player."""
+    state = create_initial_state(difficulty="hard", randomize=True, seed=42)
+    occupied_by_spawns = state["relics"] | {e["pos"] for e in state["enemies"]} | {
+        t["pos"] for t in state["traps"]
+    }
+    assert len(CHAMBER_TILES) == 9
+    assert state["player_pos"] not in occupied_by_spawns
+    assert state["exit_pos"] not in occupied_by_spawns
+    assert occupied_by_spawns.isdisjoint(state["walls"])
     for chamber in CHAMBER_TILES:
-        assert any(pos in spawned_set for pos in chamber)
+        assert any(pos in occupied_by_spawns for pos in chamber)

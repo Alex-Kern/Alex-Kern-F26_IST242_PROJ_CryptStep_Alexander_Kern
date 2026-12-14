@@ -1,9 +1,8 @@
 """Configuration constants for CryptStep."""
 
-
-GRID_WIDTH = 15
-GRID_HEIGHT = 15
-TILE_SIZE = 40
+GRID_WIDTH = 21
+GRID_HEIGHT = 21
+TILE_SIZE = 32
 HUD_HEIGHT = 56
 
 SCREEN_WIDTH = GRID_WIDTH * TILE_SIZE

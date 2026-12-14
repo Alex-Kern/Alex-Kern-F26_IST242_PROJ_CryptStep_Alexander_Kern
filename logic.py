@@ -1,53 +1,64 @@
-"""Pure game logic for CryptStep. Decoupled from Pygame."""
+"""Pure Python game state and turn-based logic for CryptStep."""
 
 import random
 
 from constants import GRID_HEIGHT, GRID_WIDTH
 
-# 15x15 layout with distinct chambers connected by doorways ('+')
+VALID_DIRECTIONS = {(0, -1), (0, 1), (-1, 0), (1, 0)}
+
+# 21x21 dungeon divided into 9 spacious 5x5 chambers connected by 3-tile wide entryways (+)
 DEFAULT_MAP = [
-    "###############",
-    "#.....#.......#",
-    "#.....#.......#",
-    "#.....+.......#",
-    "#.....#.......#",
-    "###+#####+#####",
-    "#.......#.....#",
-    "#.......+.....#",
-    "#.......#.....#",
-    "#####+#####+###",
-    "#.....#.......#",
-    "#.....#.......#",
-    "#.....+.......#",
-    "#.....#.......#",
-    "###############",
+    "#####################",
+    "#.....#.......#.....#",
+    "#.....+.......+.....#",
+    "#.....+.......+.....#",
+    "#.....+.......+.....#",
+    "#.....#.......#.....#",
+    "#.+++.#..+++..#.+++.#",
+    "#.....#.......#.....#",
+    "#.....+.......+.....#",
+    "#.....+.......+.....#",
+    "#.....+.......+.....#",
+    "#.....#.......#.....#",
+    "#.+++.#..+++..#.+++.#",
+    "#.....#.......#.....#",
+    "#.....+.......+.....#",
+    "#.....+.......+.....#",
+    "#.....+.......+.....#",
+    "#.....#.......#.....#",
+    "#.....#.......#.....#",
+    "#.....#.......#.....#",
+    "#####################",
 ]
 
 
 def parse_walls(layout=DEFAULT_MAP):
-    """Extract a set of (x, y) wall coordinate tuples from the map layout."""
+    """Return a set of (x, y) wall coordinates from an ASCII map layout."""
     walls = set()
     for y, row in enumerate(layout):
-        for x, ch in enumerate(row):
-            if ch == "#":
+        for x, cell in enumerate(row):
+            if cell == "#":
                 walls.add((x, y))
     return walls
 
 
 DIFFICULTY_SETTINGS = {
-    "easy": {"player_hp": 14, "enemies": 2, "traps": 2},
-    "normal": {"player_hp": 10, "enemies": 3, "traps": 3},
-    "hard": {"player_hp": 7, "enemies": 4, "traps": 4},
+    "easy": {"player_hp": 14, "enemies": 3, "traps": 3},
+    "normal": {"player_hp": 10, "enemies": 5, "traps": 4},
+    "hard": {"player_hp": 8, "enemies": 7, "traps": 6},
 }
 
-# Interior floor tiles grouped by the 6 dungeon chambers so every room gets populated
+# Interior floor tiles grouped by the 9 dungeon chambers (3x3 grid of rooms)
 CHAMBER_TILES = [
-    [(x, y) for x in range(1, 6) for y in range(1, 5) if (x, y) != (1, 1)],      # Top-left
-    [(x, y) for x in range(7, 14) for y in range(1, 5)],                          # Top-right
-    [(x, y) for x in range(1, 8) for y in range(6, 9)],                           # Mid-left
-    [(x, y) for x in range(9, 14) for y in range(6, 9)],                          # Mid-right
-    [(x, y) for x in range(1, 6) for y in range(10, 14)],                         # Bottom-left
-    [(x, y) for x in range(7, 14) for y in range(10, 14) if (x, y) != (13, 13)],  # Bottom-right
+    [(x, y) for x in range(1, 6) for y in range(1, 6) if (x, y) != (1, 1)],        # Top-left
+    [(x, y) for x in range(7, 14) for y in range(1, 6)],                           # Top-center
+    [(x, y) for x in range(15, 20) for y in range(1, 6)],                          # Top-right
+    [(x, y) for x in range(1, 6) for y in range(7, 12)],                           # Mid-left
+    [(x, y) for x in range(7, 14) for y in range(7, 12)],                          # Mid-center
+    [(x, y) for x in range(15, 20) for y in range(7, 12)],                         # Mid-right
+    [(x, y) for x in range(1, 6) for y in range(13, 20)],                          # Bottom-left
+    [(x, y) for x in range(7, 14) for y in range(13, 20)],                         # Bottom-center
+    [(x, y) for x in range(15, 20) for y in range(13, 20) if (x, y) != (19, 19)],  # Bottom-right
 ]
 
 
@@ -60,21 +71,26 @@ def create_initial_state(layout=DEFAULT_MAP, difficulty="normal", randomize=Fals
     settings = DIFFICULTY_SETTINGS[key]
     walls = parse_walls(layout)
     player_pos = (1, 1)
-    exit_pos = (13, 13)
+    exit_pos = (19, 19)
 
     if not randomize:
-        relics = {(11, 2), (3, 7), (2, 12)}
+        relics = {(17, 3), (3, 10), (10, 17)}
         all_enemies = [
             {"id": 1, "type": "skeleton", "pos": (10, 3), "hp": 2, "attack": 1},
-            {"id": 2, "type": "skeleton", "pos": (12, 8), "hp": 2, "attack": 1},
-            {"id": 3, "type": "skeleton", "pos": (9, 11), "hp": 2, "attack": 1},
-            {"id": 4, "type": "skeleton", "pos": (4, 11), "hp": 2, "attack": 1},
+            {"id": 2, "type": "skeleton", "pos": (17, 9), "hp": 2, "attack": 1},
+            {"id": 3, "type": "skeleton", "pos": (10, 9), "hp": 2, "attack": 1},
+            {"id": 4, "type": "skeleton", "pos": (3, 16), "hp": 2, "attack": 1},
+            {"id": 5, "type": "skeleton", "pos": (16, 16), "hp": 2, "attack": 1},
+            {"id": 6, "type": "skeleton", "pos": (12, 15), "hp": 2, "attack": 1},
+            {"id": 7, "type": "skeleton", "pos": (4, 8), "hp": 2, "attack": 1},
         ]
         all_traps = [
             {"pos": (3, 3), "active": False, "interval": 2},
-            {"pos": (5, 6), "active": True, "interval": 2},
-            {"pos": (11, 10), "active": False, "interval": 2},
-            {"pos": (11, 7), "active": True, "interval": 2},
+            {"pos": (9, 4), "active": True, "interval": 2},
+            {"pos": (16, 10), "active": False, "interval": 2},
+            {"pos": (9, 15), "active": True, "interval": 2},
+            {"pos": (17, 14), "active": False, "interval": 2},
+            {"pos": (2, 14), "active": True, "interval": 2},
         ]
         enemies = all_enemies[: settings["enemies"]]
         traps = all_traps[: settings["traps"]]
@@ -82,7 +98,7 @@ def create_initial_state(layout=DEFAULT_MAP, difficulty="normal", randomize=Fals
         rng = random.Random(seed)
         used = {player_pos, exit_pos} | walls
 
-        # Pick 1 guaranteed item per chamber first so every room has something inside
+        # Guarantee at least 1 spawn per chamber across all 9 rooms
         chamber_picks = []
         for chamber in CHAMBER_TILES:
             candidates = [pos for pos in chamber if pos not in used]
@@ -130,40 +146,6 @@ def create_initial_state(layout=DEFAULT_MAP, difficulty="normal", randomize=Fals
         "enemies": enemies,
         "traps": traps,
     }
-
-
-def render_ascii_map(state):
-    """Return a printable 15x15 text view of the current game state."""
-    width, height = state["bounds"]
-    enemy_positions = {enemy["pos"] for enemy in state["enemies"]}
-    active_traps = {t["pos"] for t in state["traps"] if t["active"]}
-    inactive_traps = {t["pos"] for t in state["traps"] if not t["active"]}
-
-    rows = []
-    for y in range(height):
-        line = []
-        for x in range(width):
-            pos = (x, y)
-            if pos == state["player_pos"]:
-                line.append("P")
-            elif pos in state["walls"]:
-                line.append("#")
-            elif pos == state["exit_pos"]:
-                line.append("X")
-            elif pos in enemy_positions:
-                line.append("E")
-            elif pos in state["relics"]:
-                line.append("R")
-            elif pos in active_traps:
-                line.append("T")
-            elif pos in inactive_traps:
-                line.append("t")
-            else:
-                line.append(".")
-        rows.append(" ".join(line))
-    return "\n".join(rows)
-
-VALID_DIRECTIONS = {(0, -1), (0, 1), (-1, 0), (1, 0)}
 
 
 def try_move(pos, direction, walls, bounds):
@@ -306,4 +288,3 @@ def step_turn(state, direction):
         state["player_hp"],
     )
     return state["status"]
-
