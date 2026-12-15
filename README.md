@@ -2,6 +2,7 @@
 
 A turn-based grid puzzle and dungeon crawler built in Python using Pygame-CE.
 
+
 ## Core Concept
 - **Genre:** Top-down turn-based grid crawler
 - **Core Loop:** Explore a 21x21, 9-chamber dungeon under fog-of-war visibility; every valid player step or bump-attack triggers spider enemy turn-queue movement and alternating spike trap ticks.
@@ -10,6 +11,8 @@ A turn-based grid puzzle and dungeon crawler built in Python using Pygame-CE.
 - **Difficulty & Procedural Replayability:** Supports `Easy`, `Normal`, and `Hard` presets alongside a seeded procedural dungeon generator (`generate_dungeon`) that varies doorway positions, cover pillars, and entity spawns across all nine chambers while guaranteeing path connectivity.
 
 ## Screenshots & Test Verification
+
+[Watch CryptStep Gameplay Demo (MP4)](CryptStep_Demo.mp4)
 
 ### Final Gameplay Preview (Pixel Art, 9 Chambers & Fog of War)
 ![CryptStep Presentation 3 Gameplay](<Gameplay Pres3 CryptStep.png>)
