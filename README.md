@@ -4,35 +4,35 @@ A turn-based grid puzzle and dungeon crawler built in Python using Pygame-CE.
 
 ## Core Concept
 - **Genre:** Top-down turn-based grid crawler
-- **Core Loop:** Navigate a 15x15 chambered dungeon; every valid player step or bump-attack triggers enemy turn-queue movement and alternating trap ticks.
-- **Win Condition:** Collect all 3 relics across the chambers and reach the exit stairs with positive HP.
+- **Core Loop:** Explore a 21x21, 9-chamber dungeon under fog-of-war visibility; every valid player step or bump-attack triggers spider enemy turn-queue movement and alternating spike trap ticks.
+- **Win Condition:** Collect all 3 treasure relics across the chambers and reach the exit stairs with positive HP.
 - **Loss Condition:** Player HP drops to 0.
-- **Difficulty & Replayability:** Supports `Easy`, `Normal`, and `Hard` difficulty presets alongside randomized chamber spawns so every run distributes relics, enemies, and traps across all six rooms.
+- **Difficulty & Procedural Replayability:** Supports `Easy`, `Normal`, and `Hard` presets alongside a seeded procedural dungeon generator (`generate_dungeon`) that varies doorway positions, cover pillars, and entity spawns across all nine chambers while guaranteeing path connectivity.
 
 ## Screenshots & Test Verification
 
-### Gameplay Preview
-![CryptStep Gameplay](<Gameplay Pres2 CryptStep.png>)
+### Final Gameplay Preview (Pixel Art, 9 Chambers & Fog of War)
+![CryptStep Presentation 3 Gameplay](<Gameplay Pres3 CryptStep.png>)
 
-### Automated Pytest Suite (19/19 Passing)
-![CryptStep Pytest Results](<Pytest CryptStep Pres 2.png>)
+### Automated Pytest Suite (25/25 Passing)
+![CryptStep Presentation 3 Pytest Results](<Pytest CryptStep Pres 3.png>)
 
-## Presentation 1 Feedback & Iteration
-Following instructor feedback on Presentation 1 (*fill every chamber, keep things random, add difficulty settings, add replayability such as character upgrades, add character select tied to difficulty, and consider adaptive difficulty*), each point was either built into this prototype or explicitly scoped with a clear rationale:
+## Presentation 2 Feedback & Final Iteration
+Following instructor and peer feedback on Presentation 2 (*add pixel art sets by downloading, make entryways wider / more space to move around, add more rooms, build a map randomizer, add vision-based room knowledge / fog of war, and consider a map creator*), every item was either implemented or explicitly scoped with a clear rationale:
 
-- **Fill Every Chamber (Implemented):** Divided the 15x15 dungeon into 6 distinct chambers connected by doorways (`+`). `create_initial_state()` ensures every chamber is populated with at least one relic, enemy, or trap while keeping walls, the player start `(1, 1)`, and the exit stairs `(13, 13)` clear.
-- **Keep Things Random (Implemented):** Added randomized chamber spawn generation (`randomize=True` in `logic.py`, triggered via `R`) so relic, enemy, and trap coordinates vary across runs for replayability while remaining deterministic when seeded for Pytest.
-- **Difficulty Settings (Implemented):** Added three difficulty modes—`Easy` (14 HP, 2 enemies, 2 traps), `Normal` (10 HP, 3 enemies, 3 traps), and `Hard` (7 HP, 4 enemies, 4 traps)—switchable at any time with keys `1`, `2`, and `3`.
-- **Replayability & Character Upgrades (Scoped / Deferred to Presentation 3):** Achieved immediate replayability through randomized chamber spawns and difficulty tiers, while intentionally deferring mid-run stat or character upgrades for Presentation 2 so core combat (`player_attack = 1`) and turn balance could be thoroughly tested first.
-- **Character Select Tied to Difficulty (Simplified to Direct Difficulty Hotkeys):** Rather than building a separate pre-game character-select menu screen for the prototype, difficulty selection (`1` / `2` / `3`) directly configures the player's starting HP pool alongside enemy and trap counts so players can jump straight into testing the core loop.
-- **Adaptive Difficulty (Declined for Prototype):** Chose fixed, player-selected difficulty presets over automatic mid-run adaptive scaling. Because CryptStep is a turn-based grid puzzle, static enemy counts and damage values keep tactical planning predictable for the player and deterministic for automated Pytest edge-case testing.
+- **More Rooms (Implemented):** Expanded the dungeon grid from `15x15` (6 chambers) to `21x21` (9 chambers arranged in a 3×3 room layout), increasing exploration depth and tactical routing options.
+- **Wider Entryways & More Space to Move Around (Implemented):** Widened chamber entryways from single-tile bottlenecks to **3-tile wide openings** and expanded room interiors so players can maneuver around spider enemies without getting trapped in 1-tile corridors.
+- **Map Randomizer (Implemented):** Built `generate_dungeon(seed)` in `logic.py` to procedurally randomize doorway placements along chamber dividers, place interior cover pillars, and distribute spawns across all 9 rooms, paired with `is_dungeon_connected()` (BFS flood-fill verification) so generated layouts remain solvable and deterministic when seeded.
+- **Vision-Based Room Knowledge / Fog of War (Implemented):** Added `compute_visible_tiles(state)` in `logic.py` along with `visible_tiles` and `explored_tiles` tracking. Unvisited rooms remain hidden in dark fog until entered or approached; previously explored rooms remain visible in dimmed memory while active enemies and traps are only revealed within current sight range.
+- **Downloaded Pixel Art Sets (Implemented):** Integrated 16×16 dungeon sprites from Kenney's *Tiny Dungeon* pack (`assets/`), scaled cleanly to `TILE_SIZE` in `rendering.py` with automatic fog-of-war shading and geometric fallback rendering if any sprite file is absent.
+- **Map Creator (Declined / Out of Scope):** Declined building a manual interactive level-editor UI in favor of the procedural dungeon randomizer. A custom map creator would require dedicated editor UI tooling and solvability validation for user-drawn maps, whereas `generate_dungeon()` automatically provides fresh, BFS-verified layouts at the press of `[R]` while keeping `logic.py` completely free of UI code.
 
-## Architecture
-- `logic.py` — Pure Python game state, chambered map parser, movement/wall collision, bump combat, non-stacking enemy turn queue, trap ticks, and win/loss evaluation (zero Pygame imports).
-- `rendering.py` — Pygame-CE high-contrast grid rendering, HUD status bar, and win/loss overlays.
-- `main.py` — Application entry point, keyboard input mapping, and primary game loop.
-- `constants.py` — Grid dimensions (`15x15`), tile size (`40px`), HUD height, and frame rate configuration.
-- `test_logic.py` — 19 Pytest unit and edge-case tests covering movement boundaries, combat damage validation, enemy collision avoidance, trap intervals, win/loss states, and randomized chamber coverage.
+## Architecture & Module Separation
+- `logic.py` — Pure Python game state and rules (`parse_walls`, `generate_dungeon`, `is_dungeon_connected`, `compute_visible_tiles`, `create_initial_state`, `try_move`, `resolve_combat`, `attack_enemy_at`, `move_enemies`, `tick_traps`, `collect_relic`, `check_game_state`, and `step_turn`) with zero Pygame imports.
+- `rendering.py` — Pygame-CE sprite loader and renderer (`load_sprites`, `draw_hud`, `draw_game`) handling pixel art blitting, fog-of-war shading, HUD status bar, and win/loss overlays.
+- `main.py` — Application entry point, keyboard input handling, and main game loop.
+- `constants.py` — Grid dimensions (`21x21`), tile size (`32px`), HUD height (`56px`), and frame rate configuration.
+- `test_logic.py` — 25 Pytest unit and edge-case tests covering movement boundaries, invalid input handling, combat damage clamping, enemy collision avoidance, trap intervals, win/loss priority, procedural dungeon determinism and BFS connectivity, and fog-of-war visibility bounds.
 
 ## Setup & Controls
 1. Install dependencies:
@@ -49,13 +49,10 @@ Following instructor feedback on Presentation 1 (*fill every chamber, keep thing
    ```
 
 ### Controls
-- **Arrow Keys / WASD:** Move one tile (North, South, East, West) or bump-attack an adjacent enemy
-- **1 / 2 / 3:** Switch difficulty (`Easy`, `Normal`, `Hard`) and start a new run
-- **R:** Generate a new randomized dungeon run
+- **Arrow Keys / WASD:** Move one tile (North, South, East, West) or bump-attack an adjacent spider
+- **1 / 2 / 3:** Switch difficulty (`Easy`, `Normal`, `Hard`) and generate a new run
+- **R:** Generate a new procedural dungeon run
 - **ESC:** Quit game
 
-### Current Scope & Known Limitations
-- **Single-Floor Layout:** The current prototype features a single 15x15 six-chamber floor layout rather than multi-floor dungeon progression.
-- **Single Enemy Archetype:** All enemies currently share the same chase AI and base stats (`HP: 2`, `Attack: 1`), with difficulty scaling via enemy/trap counts and starting player HP.
-- **Geometric Placeholder Visuals:** Uses high-contrast Pygame geometric primitives and HUD text rather than custom sprite art or sound effects.
-- **Greedy Manhattan Pathing:** Enemies evaluate immediate cardinal neighbors by Manhattan distance rather than full A* pathfinding around multi-wall U-bends.
+## Asset Credits
+- **Pixel Art Sprites:** *Tiny Dungeon* tileset by **Kenney** (`https://kenney.nl/assets/tiny-dungeon`), licensed under **CC0 1.0 Universal (Public Domain)**.
